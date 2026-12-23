@@ -1,0 +1,122 @@
+/* ---------- Menaces ---------- */
+
+.threat-list,
+.alert-list,
+.zone-list,
+.ended-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.threat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.threat-card {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 11px 12px 11px 13px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.016));
+  border: 1px solid var(--line);
+  overflow: hidden;
+  animation: card-in 0.28s ease-out;
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.threat-card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--c, var(--amber));
+  opacity: 0.92;
+}
+
+.threat-glyph {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+}
+
+.threat-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.threat-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.threat-name {
+  font-size: 14.5px;
+  font-weight: 650;
+  letter-spacing: -0.005em;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.threat-place {
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.threat-meta {
+  margin-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.threat-meta span + span::before {
+  content: '·';
+  margin: 0 6px;
+  color: var(--faint);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.chip-warn {
+  color: #ffe0a3;
+  background: rgba(255, 178, 36, 0.14);
+  border: 1px solid rgba(255, 178, 36, 0.26);
+}
