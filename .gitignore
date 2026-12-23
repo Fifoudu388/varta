@@ -1,0 +1,13 @@
+node_modules
+dist
+varta-dist.zip
+*.log
+.DS_Store
+.vite
+
+# Générés au build (npm run build / npm run icons)
+public/icons/
+
+# Source brute des contours (téléchargée à part) ; le build utilise
+# src/data/oblasts-shapes.ts, qui en est dérivé (npm run shapes).
+src/data/ukraine-oblasts.json
