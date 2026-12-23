@@ -2,7 +2,7 @@ import type { SourceState } from '../types';
 import { fmtAgo } from '../lib/format';
 
 /** Bandeau d'état discret quand une source n'est pas en fonctionnement normal. */
-export function SourceBanner({ source, now, subject }: { source: SourceState; now: number; subject: 'threats' | 'alerts' }) {
+export function SourceBanner({ source, now, subject }: { source: SourceState; now: number; subject: 'threats' | 'alerts' | 'events' }) {
   const { mode, lastOkAt, lastError } = source;
   if (mode === 'live' || mode === 'demo') return null;
 
@@ -11,13 +11,15 @@ export function SourceBanner({ source, now, subject }: { source: SourceState; no
   let text: string;
 
   if (mode === 'connecting') {
-    text = subject === 'threats' ? 'Connexion au flux des menaces…' : 'Chargement des alertes…';
+    text = subject === 'threats' ? 'Connexion au flux des menaces…' : subject === 'alerts' ? 'Chargement des alertes…' : 'Chargement des messages des chaînes de veille…';
   } else if (mode === 'fallback') {
     tone = 'warn';
     text =
       subject === 'threats'
         ? `Flux temps réel interrompu (${lastError ?? 'connexion perdue'}). Sondage de secours toutes les 8 s.`
-        : 'Tryvoha est indisponible : les alertes viennent de la source de secours MegaNet.';
+        : subject === 'alerts'
+          ? 'Tryvoha est indisponible : les alertes viennent de la source de secours MegaNet.'
+          : 'Source des messages en mode de secours.';
   } else if (mode === 'reconnecting') {
     tone = 'warn';
     text = `Reconnexion automatique en cours${lastError ? ` (${lastError})` : ''}. ${last}`;

@@ -6,6 +6,7 @@ import { IconClose, IconFlask, IconInfo, IconSoundOff, IconSoundOn, LogoMark } f
 interface HeaderProps {
   threatsSource: SourceState;
   alertsSource: SourceState;
+  eventsSource: SourceState;
   demo: boolean;
   onToggleDemo: () => void;
   soundOn: boolean;
@@ -58,7 +59,7 @@ function SourceRow({ name, state, now }: { name: string; state: SourceState; now
   );
 }
 
-export function Header({ threatsSource, alertsSource, demo, onToggleDemo, soundOn, onToggleSound, now }: HeaderProps) {
+export function Header({ threatsSource, alertsSource, eventsSource, demo, onToggleDemo, soundOn, onToggleSound, now }: HeaderProps) {
   const [open, setOpen] = useState(false);
   const popRef = useRef<HTMLDivElement | null>(null);
   const sum = overall(threatsSource, alertsSource, demo);
@@ -114,10 +115,12 @@ export function Header({ threatsSource, alertsSource, demo, onToggleDemo, soundO
               <ul className="src-list">
                 <SourceRow name="Menaces en vol" state={threatsSource} now={now} />
                 <SourceRow name="Alertes par oblast" state={alertsSource} now={now} />
+                <SourceRow name="Explosions et interceptions" state={eventsSource} now={now} />
               </ul>
               <p className="pop-note">
                 Menaces : Neptun (flux temps réel, sondage toutes les 8 s en secours). Alertes : Tryvoha (une requête toutes les 30 s),
-                secours MegaNet. Reconnexion automatique.
+                secours MegaNet. Explosions et interceptions : messages des chaînes Telegram via Neptun (une requête toutes les 30 s).
+                Reconnexion automatique.
               </p>
             </div>
           )}

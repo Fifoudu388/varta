@@ -8,6 +8,7 @@ import { THREAT_META } from '../lib/threat-meta';
 import { fmtAgo, fmtClock, headingLabel, translitUk } from '../lib/format';
 import { regionNameFr } from '../data/oblasts';
 import { addCityLabels } from '../lib/cities';
+import { EVENT_MARKER_MS, type LiveEvent } from '../lib/events';
 
 // Fond de carte Esri « World Dark Gray Base » : gratuit, sans clé API (CARTO exige
 // désormais une clé). Repli automatique sur OpenStreetMap (assombri en CSS) si Esri échoue.
@@ -74,6 +75,36 @@ function popupHtml(t: Threat): string {
   );
 }
 
+/* ---------- Explosions et interceptions : marqueurs et animations ---------- */
+
+function evPinHtml(e: LiveEvent, lifeMs: number): string {
+  const glyph =
+    e.kind === 'explosion'
+      ? '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 1.8 14.5 8.4 21.4 6l-3.7 6.1L23 15.2l-7 .8 1.2 7-5.2-4.8-5.2 4.8 1.2-7-7-.8 5.3-3.1L2.6 6l6.9 2.4z" fill="currentColor"/></svg>'
+      : '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M13.6 1.8 4.2 13.4h6.3L9.4 22.2 20 9.9h-6.4z" fill="currentColor"/></svg>';
+  const count = e.sources > 1 ? `<span class="ev-pin-count">${e.sources}</span>` : '';
+  return `<div class="ev-pin ev-pin-${e.kind}" style="--life:${Math.max(1000, Math.round(lifeMs))}ms">${glyph}${count}</div>`;
+}
+
+function fxHtml(kind: LiveEvent['kind']): string {
+  if (kind === 'explosion') {
+    return '<div class="ev-fx ev-fx-explosion"><span class="fx-ring"></span><span class="fx-ring fx-ring-2"></span><span class="fx-core"></span></div>';
+  }
+  return '<div class="ev-fx ev-fx-interception"><span class="fx-ring"></span><span class="fx-bolt"></span><span class="fx-glint"></span></div>';
+}
+
+function evTooltipHtml(e: LiveEvent): string {
+  const kind = e.kind === 'explosion' ? 'Explosion' : 'Interception';
+  const approx = e.approx
+    ? '<span class="ev-tip-approx">≈ Centre de l\'oblast — position approximative</span>'
+    : '';
+  return (
+    `<div class="ev-tip-in"><b>${kind} · ${esc(e.place)}</b>${approx}` +
+    `<span class="ev-tip-time">${fmtClock(e.at, true)} · ${e.sources} message${e.sources > 1 ? 's' : ''} regroupé${e.sources > 1 ? 's' : ''}</span>` +
+    `<span class="ev-tip-text">${esc(e.text)}</span></div>`
+  );
+}
+
 function trailPoints(t: Threat): L.LatLngExpression[] | null {
   if (!t.trail || t.trail.length < 2) return null;
   const pts: L.LatLngExpression[] = t.trail.map((p) => [p.lat, p.lon]);
@@ -88,11 +119,24 @@ interface MarkerEntry {
   ring: L.Circle | null;
 }
 
-export function MapView({ threats, alerts }: { threats: Threat[]; alerts: OblastAlert[] }) {
+export function MapView({
+  threats,
+  alerts,
+  events,
+  fxOn,
+}: {
+  threats: Threat[];
+  alerts: OblastAlert[];
+  events: LiveEvent[];
+  fxOn: boolean;
+}) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const polysRef = useRef<Map<string, L.Path>>(new Map());
   const markersRef = useRef<Map<string, MarkerEntry>>(new Map());
+  const eventsRef = useRef<Map<string, { marker: L.Marker; sig: string }>>(new Map());
+  const fxDoneRef = useRef<Set<string>>(new Set());
+  const fxTimersRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
 
   // Initialisation unique de la carte.
   useEffect(() => {
@@ -111,6 +155,13 @@ export function MapView({ threats, alerts }: { threats: Threat[]; alerts: Oblast
       maxBoundsViscosity: 0.6,
     });
     mapRef.current = map;
+
+    // Panneaux des événements : marqueurs sous les menaces (600), animations au-dessus des villes (560).
+    const evPane = map.createPane('eventsPane');
+    evPane.style.zIndex = '575';
+    const fxPane = map.createPane('eventsFx');
+    fxPane.style.zIndex = '590';
+    fxPane.style.pointerEvents = 'none';
 
     const attribution = L.control.attribution({ position: 'bottomright', prefix: false }).addTo(map);
     attribution.addAttribution(ESRI_ATTR);
@@ -175,11 +226,83 @@ export function MapView({ threats, alerts }: { threats: Threat[]; alerts: Oblast
         entry.ring?.remove();
       }
       markersRef.current.clear();
+      for (const entry of eventsRef.current.values()) entry.marker.remove();
+      eventsRef.current.clear();
+      for (const timer of fxTimersRef.current) clearTimeout(timer);
+      fxTimersRef.current = [];
+      fxDoneRef.current.clear();
       polysRef.current.clear();
       map.remove();
       mapRef.current = null;
     };
   }, []);
+
+  // Explosions / interceptions : marqueur discret qui s'efface après ~25 minutes.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const now = Date.now();
+    const seen = new Set<string>();
+    for (const e of events) {
+      if (!e.placed) continue;
+      const life = e.at + EVENT_MARKER_MS - now;
+      if (life <= 0) continue;
+      seen.add(e.id);
+      const sig = `${e.kind}|${e.sources}|${e.place}`;
+      let entry = eventsRef.current.get(e.id);
+      if (!entry) {
+        const marker = L.marker([e.lat, e.lon], {
+          icon: L.divIcon({ className: 'ev-pin-icon', html: evPinHtml(e, life), iconSize: [26, 26], iconAnchor: [13, 13] }),
+          pane: 'eventsPane',
+          keyboard: false,
+          riseOnHover: true,
+          title: `${e.kind === 'explosion' ? 'Explosion' : 'Interception'} — ${e.place}`,
+        });
+        marker.bindTooltip(evTooltipHtml(e), { direction: 'top', offset: [0, -13], opacity: 1, className: 'ev-tip' });
+        marker.addTo(map);
+        entry = { marker, sig };
+        eventsRef.current.set(e.id, entry);
+      } else if (entry.sig !== sig) {
+        const el = entry.marker.getElement();
+        if (el) el.innerHTML = evPinHtml(e, life);
+        entry.marker.setLatLng([e.lat, e.lon]);
+        entry.marker.setTooltipContent(evTooltipHtml(e));
+        entry.sig = sig;
+      }
+    }
+    for (const [id, entry] of eventsRef.current) {
+      if (seen.has(id)) continue;
+      entry.marker.remove();
+      eventsRef.current.delete(id);
+    }
+  }, [events]);
+
+  // Animation d'explosion / d'interception pour chaque nouvel événement récent.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const now = Date.now();
+    const pending: LiveEvent[] = [];
+    for (const e of events) {
+      if (!e.placed || !e.fresh || fxDoneRef.current.has(e.id)) continue;
+      fxDoneRef.current.add(e.id);
+      if (fxOn && now - e.at < 5 * 60_000) pending.push(e);
+    }
+    if (pending.length === 0) return;
+    pending.sort((a, b) => b.at - a.at);
+    pending.slice(0, 6).forEach((e, i) => {
+      const timer = setTimeout(() => {
+        const fx = L.marker([e.lat, e.lon], {
+          icon: L.divIcon({ className: 'ev-fx-icon', html: fxHtml(e.kind), iconSize: [150, 150], iconAnchor: [75, 75] }),
+          pane: 'eventsFx',
+          interactive: false,
+          keyboard: false,
+        }).addTo(map);
+        fxTimersRef.current.push(setTimeout(() => fx.remove(), 3200));
+      }, i * 450);
+      fxTimersRef.current.push(timer);
+    });
+  }, [events, fxOn]);
 
   // Couleur des oblasts selon les alertes actives.
   useEffect(() => {

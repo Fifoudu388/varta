@@ -1,4 +1,5 @@
 import type { RawAlert, SourceState, Threat, ThreatType } from '../types';
+import type { RawMessage } from '../lib/events';
 import { DEMO_LIFETIME_S, DEMO_SPEED_KMH } from '../lib/threat-meta';
 import { oblastByIdIso } from '../lib/alerts';
 import { OBLASTS } from '../data/oblasts';
@@ -111,8 +112,37 @@ export interface DemoHandlers {
   onUpsert(threat: Threat): void;
   onRemove(id: string): void;
   onAlerts(alerts: RawAlert[]): void;
+  onMessages(messages: RawMessage[]): void;
   onStatus(state: SourceState): void;
 }
+
+/** Lieux ukrainiens pour les messages simulés « explosions / interceptions ». */
+const DEMO_EVENT_PLACES = [
+  'Київ',
+  'Харків',
+  'Одеса',
+  'Дніпро',
+  'Львів',
+  'Запоріжжя',
+  'Вінниця',
+  'Полтава',
+  'Черкаси',
+  'Чернігів',
+  'Суми',
+  'Херсон',
+  'Миколаїв',
+  'Кривий Ріг',
+  'Київщина',
+  'Одещина',
+  'Вінниччина',
+  'Чернігівщина',
+  'Харківщина',
+  'Дніпропетровщина',
+  'Сумщина',
+];
+const DEMO_EVENT_CHANNELS = ['@demo_radar', '@demo_ppo', '@demo_alert'];
+const DEMO_EXPLOSION_TMPL = ['💥 {p}: вибух', '💥 {p}: вибухи', '💥 {p}: сильні вибухи'];
+const DEMO_INTERCEPTION_TMPL = ['✈️ {p}: працює ППО', '{p}: збито ворожу ціль', '{p}: робота ППО'];
 
 export class DemoClient {
   private h: DemoHandlers;
@@ -125,6 +155,9 @@ export class DemoClient {
   private nextAlertChangeAt = 0;
   private lastTickAt = 0;
   private started = false;
+  private messages: RawMessage[] = [];
+  private nextEventAt = 0;
+  private eventSeq = 0;
 
   constructor(handlers: DemoHandlers) {
     this.h = handlers;
@@ -140,8 +173,12 @@ export class DemoClient {
     this.seedThreats(now);
     this.h.onAlerts(this.alerts.map((a) => ({ ...a })));
     this.h.onSnapshot([...this.threats.values()].map(publicThreat));
+    this.messages = [];
     this.nextSpawnAt = now + 3000;
     this.nextAlertChangeAt = now + rnd(9000, 16000);
+    this.nextEventAt = now + rnd(5000, 9000);
+    this.seedEvents(now);
+    this.h.onMessages(this.messages.slice());
     this.timer = setInterval(() => this.tick(), 1000);
   }
 
@@ -151,6 +188,31 @@ export class DemoClient {
     this.timer = null;
     this.threats.clear();
     this.alerts = [];
+    this.messages = [];
+  }
+
+  /* ---------- Messages simulés : explosions et interceptions ---------- */
+
+  private makeEventMessage(kind: 'explosion' | 'interception', at: number): RawMessage {
+    const templates = kind === 'explosion' ? DEMO_EXPLOSION_TMPL : DEMO_INTERCEPTION_TMPL;
+    const place = pick(DEMO_EVENT_PLACES);
+    const text = pick(templates).replace('{p}', place);
+    const channel = pick(DEMO_EVENT_CHANNELS);
+    // Deux dates différentes par message pour que la clé de dédoublonnage reste unique.
+    const date = new Date(at + (this.eventSeq++ % 1000)).toISOString();
+    return { channel, text, date };
+  }
+
+  private seedEvents(now: number): void {
+    this.messages.push(this.makeEventMessage('explosion', now - 70_000));
+    this.messages.push(this.makeEventMessage('interception', now - 35_000));
+  }
+
+  private emitEvent(now: number): void {
+    const kind: 'explosion' | 'interception' = Math.random() < 0.6 ? 'explosion' : 'interception';
+    this.messages.push(this.makeEventMessage(kind, now));
+    if (this.messages.length > 40) this.messages = this.messages.slice(-40);
+    this.h.onMessages(this.messages.slice());
   }
 
   private seedThreats(now: number): void {
@@ -263,6 +325,11 @@ export class DemoClient {
     if (now >= this.nextAlertChangeAt) {
       this.nextAlertChangeAt = now + rnd(9000, 20000);
       this.mutateAlerts(now);
+    }
+
+    if (now >= this.nextEventAt) {
+      this.nextEventAt = now + rnd(9000, 16000);
+      this.emitEvent(now);
     }
   }
 

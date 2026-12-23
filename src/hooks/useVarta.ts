@@ -9,8 +9,10 @@ import type {
   Threat,
 } from '../types';
 import { NeptunClient } from '../services/neptun';
+import { NeptunMessagesClient } from '../services/neptun-messages';
 import { AlertsClient } from '../services/alerts-sources';
 import { DemoClient } from '../services/demo';
+import { createEventState, ingestMessages, type LiveEvent, type RawMessage } from '../lib/events';
 import { aggregateAlerts, loadEnded, mergeEnded, saveEnded, type ActiveStateMap } from '../lib/alerts';
 import { getOblast, regionNameFr } from '../data/oblasts';
 import { fmtClock, fmtDuration, translitUk } from '../lib/format';
@@ -30,6 +32,8 @@ export interface VartaData {
   alerts: OblastAlert[];
   ended: EndedAlert[];
   alertsSource: SourceState;
+  events: LiveEvent[];
+  eventsSource: SourceState;
   journal: JournalEvent[];
   toast: Toast | null;
   online: boolean;
@@ -49,10 +53,12 @@ export function useVarta(opts: { demo: boolean; soundOn: boolean }): VartaData {
   const { demo, soundOn } = opts;
   const [threats, setThreats] = useState<Threat[]>([]);
   const [alerts, setAlerts] = useState<OblastAlert[]>([]);
+  const [events, setEvents] = useState<LiveEvent[]>([]);
   const [ended, setEnded] = useState<EndedAlert[]>(() => loadEnded());
   const [journal, setJournal] = useState<JournalEvent[]>([]);
   const [threatsSource, setThreatsSource] = useState<SourceState>(demo ? { mode: 'demo', label: 'Mode démo · données simulées', lastOkAt: Date.now() } : { ...CONNECTING, label: 'Menaces · connexion…' });
   const [alertsSource, setAlertsSource] = useState<SourceState>(demo ? { mode: 'demo', label: 'Mode démo · données simulées', lastOkAt: Date.now() } : { ...CONNECTING, label: 'Alertes · connexion…' });
+  const [eventsSource, setEventsSource] = useState<SourceState>(demo ? { mode: 'demo', label: 'Mode démo · données simulées', lastOkAt: Date.now() } : { ...CONNECTING, label: 'Messages · connexion…' });
   const [toast, setToast] = useState<Toast | null>(null);
   const [online, setOnline] = useState<boolean>(() => (typeof navigator === 'undefined' ? true : navigator.onLine !== false));
 
@@ -105,11 +111,13 @@ export function useVarta(opts: { demo: boolean; soundOn: boolean }): VartaData {
     threatsInitRef.current = false;
     setThreats([]);
     setAlerts([]);
+    setEvents([]);
     setJournal([]);
     setToast(null);
     setEnded(isDemo ? [] : loadEnded());
     setThreatsSource(isDemo ? { mode: 'demo', label: 'Mode démo · données simulées', lastOkAt: Date.now() } : { ...CONNECTING, label: 'Menaces · connexion…' });
     setAlertsSource(isDemo ? { mode: 'demo', label: 'Mode démo · données simulées', lastOkAt: Date.now() } : { ...CONNECTING, label: 'Alertes · connexion…' });
+    setEventsSource(isDemo ? { mode: 'demo', label: 'Mode démo · données simulées', lastOkAt: Date.now() } : { ...CONNECTING, label: 'Messages · connexion…' });
 
     const jEvent = (kind: JournalEvent['kind'], title: string, detail?: string, extra?: Partial<JournalEvent>): JournalEvent => ({
       id: `j-${gen}-${journalSeq.current++}`,
@@ -235,6 +243,16 @@ export function useVarta(opts: { demo: boolean; soundOn: boolean }): VartaData {
       }
     };
 
+    /* ---------- Explosions et interceptions (messages des chaînes) ---------- */
+
+    let eventState = createEventState();
+    const onMessages = (raw: RawMessage[]) => {
+      if (!alive()) return;
+      const res = ingestMessages(eventState, raw, Date.now());
+      eventState = res.state;
+      setEvents(res.active);
+    };
+
     /* ---------- Démarrage des clients ---------- */
 
     let stopAll: () => void;
@@ -244,10 +262,12 @@ export function useVarta(opts: { demo: boolean; soundOn: boolean }): VartaData {
         onUpsert,
         onRemove,
         onAlerts: (raw) => onAlerts(raw, false),
+        onMessages,
         onStatus: (s) => {
           if (!alive()) return;
           setThreatsSource(s);
           setAlertsSource(s);
+          setEventsSource(s);
         },
       });
       demoClient.start();
@@ -268,12 +288,23 @@ export function useVarta(opts: { demo: boolean; soundOn: boolean }): VartaData {
           if (alive()) setAlertsSource(s);
         },
       });
+      const messagesClient = new NeptunMessagesClient({
+        onMessages,
+        onStatus: (s) => {
+          if (alive()) setEventsSource(s);
+        },
+      });
       neptun.start();
       alertsClient.start();
-      refreshRef.current = () => alertsClient.refreshNow();
+      messagesClient.start();
+      refreshRef.current = () => {
+        alertsClient.refreshNow();
+        messagesClient.refreshNow();
+      };
       stopAll = () => {
         neptun.stop();
         alertsClient.stop();
+        messagesClient.stop();
       };
     }
 
@@ -284,5 +315,5 @@ export function useVarta(opts: { demo: boolean; soundOn: boolean }): VartaData {
     };
   }, [demo, pushJournal]);
 
-  return { threats, threatsSource, alerts, ended, alertsSource, journal, toast, online, dismissToast };
+  return { threats, threatsSource, alerts, ended, alertsSource, events, eventsSource, journal, toast, online, dismissToast };
 }

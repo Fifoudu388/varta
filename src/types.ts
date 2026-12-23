@@ -97,4 +97,4 @@ export interface JournalEvent {
   threatType?: ThreatType;
 }
 
-export type TabId = 'threats' | 'alerts' | 'journal';
+export type TabId = 'threats' | 'alerts' | 'explosions' | 'journal';

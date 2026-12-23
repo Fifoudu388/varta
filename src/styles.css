@@ -1,6 +1,6 @@
 /* ==========================================================================
    Varta — point d'entrée des styles (importés dans l'ordre ci-dessous).
-   Les règles vivent dans src/styles/part1.css … part8.css.
+   Les règles vivent dans src/styles/part1.css … part9.css.
    ========================================================================== */
 @import './styles/part1.css';
 @import './styles/part2.css';
@@ -10,3 +10,4 @@
 @import './styles/part6.css';
 @import './styles/part7.css';
 @import './styles/part8.css';
+@import './styles/part9.css';

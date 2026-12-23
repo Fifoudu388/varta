@@ -7,6 +7,7 @@ import { MapView, alertsAriaSummary } from './components/MapView';
 import { SummaryStrip } from './components/SummaryStrip';
 import { ThreatsPanel } from './components/ThreatsPanel';
 import { AlertsPanel } from './components/AlertsPanel';
+import { ExplosionsPanel } from './components/ExplosionsPanel';
 import { JournalPanel } from './components/JournalPanel';
 import { IconClose, ThreatGlyph } from './components/Icons';
 import { LEGEND_TYPES, THREAT_META } from './lib/threat-meta';
@@ -14,6 +15,7 @@ import { playAlertChime, primeAudio } from './lib/sound';
 
 const SOUND_KEY = 'varta.sound.v1';
 const DEMO_KEY = 'varta.demo.v1';
+const FX_KEY = 'varta.fx.v1';
 
 function readBool(key: string, fallback: boolean, invert = false): boolean {
   try {
@@ -36,6 +38,7 @@ function writeBool(key: string, value: boolean): void {
 export default function App() {
   const [demo, setDemo] = useState<boolean>(() => readBool(DEMO_KEY, false));
   const [soundOn, setSoundOn] = useState<boolean>(() => readBool(SOUND_KEY, true, true));
+  const [fxOn, setFxOn] = useState<boolean>(() => readBool(FX_KEY, true));
   const [tab, setTab] = useState<TabId>('threats');
   const now = useNow(1000);
   const data = useVarta({ demo, soundOn });
@@ -78,10 +81,19 @@ export default function App() {
     });
   };
 
+  const toggleFx = () => {
+    setFxOn((v) => {
+      const nv = !v;
+      writeBool(FX_KEY, nv);
+      return nv;
+    });
+  };
+
   const trackCount = data.threats.length;
   const tabs: Array<{ id: TabId; label: string; count: number; hot?: boolean }> = [
     { id: 'threats', label: 'Menaces', count: trackCount },
     { id: 'alerts', label: 'Alertes', count: data.alerts.length, hot: redCount > 0 },
+    { id: 'explosions', label: 'Explosions', count: data.events.length },
     { id: 'journal', label: 'Journal', count: data.journal.length },
   ];
 
@@ -90,6 +102,7 @@ export default function App() {
       <Header
         threatsSource={data.threatsSource}
         alertsSource={data.alertsSource}
+        eventsSource={data.eventsSource}
         demo={demo}
         onToggleDemo={toggleDemo}
         soundOn={soundOn}
@@ -110,7 +123,18 @@ export default function App() {
 
       <main className="workspace">
         <section className="map-pane" aria-label="Carte des menaces et des alertes">
-          <MapView threats={data.threats} alerts={data.alerts} />
+          <MapView threats={data.threats} alerts={data.alerts} events={data.events} fxOn={fxOn} />
+          <button
+            type="button"
+            className={`fx-toggle ${fxOn ? 'is-on' : ''}`}
+            aria-pressed={fxOn}
+            onClick={toggleFx}
+            title={fxOn ? 'Masquer les animations des explosions et interceptions' : 'Afficher les animations des explosions et interceptions'}
+          >
+            <span className="fx-toggle-dot" aria-hidden="true" />
+            <span>Animations</span>
+            <span className="sr-only">{fxOn ? ' : affichées' : ' : masquées'}</span>
+          </button>
           <div className="map-legend" aria-label="Légende">
             {LEGEND_TYPES.map((type) => (
               <span key={type} className="legend-chip">
@@ -129,6 +153,18 @@ export default function App() {
                 <i className="zone-swatch zone-yellow" aria-hidden="true" />
                 Alerte jaune
               </span>
+            )}
+            {data.events.length > 0 && (
+              <>
+                <span className="legend-chip">
+                  <i className="ev-swatch ev-swatch-explosion" aria-hidden="true" />
+                  Explosion
+                </span>
+                <span className="legend-chip">
+                  <i className="ev-swatch ev-swatch-interception" aria-hidden="true" />
+                  Interception
+                </span>
+              </>
             )}
           </div>
           <p className="sr-only" aria-live="polite">
@@ -160,6 +196,7 @@ export default function App() {
           <div className="tab-body" role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
             {tab === 'threats' && <ThreatsPanel threats={data.threats} source={data.threatsSource} now={now} />}
             {tab === 'alerts' && <AlertsPanel alerts={data.alerts} ended={data.ended} source={data.alertsSource} now={now} />}
+            {tab === 'explosions' && <ExplosionsPanel events={data.events} source={data.eventsSource} now={now} />}
             {tab === 'journal' && <JournalPanel events={data.journal} now={now} />}
           </div>
 
@@ -169,7 +206,8 @@ export default function App() {
               incomplètes ou en retard. Ne remplacez pas les sirènes ni les consignes des autorités.
             </p>
             <p className="credits">
-              Menaces : Neptun (secours MegaNet) · Alertes : Tryvoha (secours MegaNet) · Fond : Esri, HERE, OpenStreetMap
+              Menaces et explosions : Neptun (secours MegaNet) · Alertes : Tryvoha (secours MegaNet) · Fond : Esri, HERE,
+              OpenStreetMap
             </p>
           </footer>
         </aside>
