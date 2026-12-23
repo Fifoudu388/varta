@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Varta — Veille aérienne de l'Ukraine en direct</title>
+    <meta
+      name="description"
+      content="Varta suit en direct les drones, missiles et bombes guidées au-dessus de l'Ukraine, ainsi que les alertes aériennes actives par oblast. Données publiques indicatives."
+    />
+    <meta name="theme-color" content="#0a0f1a" />
+    <meta name="color-scheme" content="dark" />
+    <base target="_self" />
+
+    <!-- PWA / iOS -->
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Varta" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>
+      <p style="padding: 24px; color: #e9eef7; background: #070b13; font-family: system-ui, sans-serif">
+        Varta a besoin de JavaScript pour afficher la carte et les alertes en direct.
+      </p>
+    </noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
