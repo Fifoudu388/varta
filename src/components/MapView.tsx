@@ -7,6 +7,7 @@ import type { OblastAlert, Threat } from '../types';
 import { THREAT_META } from '../lib/threat-meta';
 import { fmtAgo, fmtClock, headingLabel, translitUk } from '../lib/format';
 import { regionNameFr } from '../data/oblasts';
+import { addCityLabels } from '../lib/cities';
 
 // Fond de carte Esri « World Dark Gray Base » : gratuit, sans clé API (CARTO exige
 // désormais une clé). Repli automatique sur OpenStreetMap (assombri en CSS) si Esri échoue.
@@ -140,6 +141,9 @@ export function MapView({ threats, alerts }: { threats: Threat[]; alerts: Oblast
       const iso = feat?.properties?.iso;
       if (iso && layer instanceof L.Path) polysRef.current.set(iso, layer);
     });
+
+    // Noms des villes : panneau dédié, sous les marqueurs de menaces.
+    addCityLabels(map);
 
     // Vue de départ immédiate : la carte est chargée tout de suite, même si l'onglet
     // est en arrière-plan (ResizeObserver et requestAnimationFrame y sont gelés).
