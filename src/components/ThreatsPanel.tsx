@@ -1,7 +1,8 @@
 import type { SourceState, Threat } from '../types';
 import { THREAT_META, THREAT_ORDER } from '../lib/threat-meta';
 import { fmtAgo, headingLabel, translitUk } from '../lib/format';
-import { regionNameFr } from '../data/oblasts';
+import { oblastByUkName, regionNameFr } from '../data/oblasts';
+import { threatTextsForTranslation, useTranslations, type TranslationMap } from '../hooks/useTranslations';
 import { ThreatGlyph } from './Icons';
 import { SourceBanner } from './SourceBanner';
 
@@ -13,15 +14,17 @@ interface Props {
 
 const RANK = new Map(THREAT_ORDER.map((t, i) => [t, i]));
 
-function placeOf(t: Threat): string {
-  const region = regionNameFr(t.region, translitUk);
+function placeOf(t: Threat, tr: TranslationMap): string {
+  const region = t.region ? (oblastByUkName(t.region) ? regionNameFr(t.region, translitUk) : tr[t.region] ?? translitUk(t.region)) : undefined;
+  const district = t.district ? translitUk(t.district) : undefined;
   const loc = t.locality ? translitUk(t.locality) : undefined;
-  const parts = [region, loc].filter(Boolean);
+  const parts = [region, district, loc].filter(Boolean);
   if (parts.length === 0) return t.sea ? 'Zone maritime' : 'Zone non précisée';
   return parts.join(' · ');
 }
 
 export function ThreatsPanel({ threats, source, now }: Props) {
+  const tr = useTranslations(threatTextsForTranslation(threats));
   const sorted = [...threats].sort((a, b) => {
     const r = (RANK.get(a.type) ?? 9) - (RANK.get(b.type) ?? 9);
     if (r !== 0) return r;
@@ -52,6 +55,9 @@ export function ThreatsPanel({ threats, source, now }: Props) {
             const updated = Date.parse(t.updatedAt);
             const cap = t.heading !== null ? headingLabel(t.heading) : null;
             const name = t.count > 1 ? `${t.count} × ${meta.label}` : meta.labelOne;
+            // Texte Neptun (title / explanationShort) : traduction française principale, original en petit.
+            const signalOrig = t.explanationShort || t.title || '';
+            const signalFr = signalOrig ? tr[signalOrig] : undefined;
             return (
               <li key={t.id} className="threat-card" style={{ ['--c' as string]: meta.color }}>
                 <span className="threat-glyph" aria-hidden="true">
@@ -62,7 +68,17 @@ export function ThreatsPanel({ threats, source, now }: Props) {
                     <span className="threat-name">{name}</span>
                     {t.confidenceLevel === 'low' && <span className="chip chip-warn">à confirmer</span>}
                   </div>
-                  <div className="threat-place">{placeOf(t)}</div>
+                  <div className="threat-place">{placeOf(t, tr)}</div>
+                  {signalOrig && (
+                    <div className="threat-signal">
+                      <span className="threat-sig-fr">{signalFr ?? signalOrig}</span>
+                      {signalFr && (
+                        <span className="threat-sig-orig" lang="uk">
+                          {signalOrig}
+                        </span>
+                      )}
+                    </div>
+                  )}
                   <div className="threat-meta">
                     {cap && (
                       <span>

@@ -10,8 +10,10 @@ export interface TrailPoint {
 export interface Threat {
   id: string;
   type: ThreatType;
-  /** Titre d'origine (souvent en ukrainien) — non affiché tel quel. */
+  /** Titre d'origine (souvent en ukrainien), traduit à l'affichage. */
   title?: string;
+  /** Courte explication fournie par Neptun (ukrainien/russe), traduite à l'affichage. */
+  explanationShort?: string;
   region?: string;
   district?: string;
   locality?: string;

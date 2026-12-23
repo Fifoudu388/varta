@@ -1,6 +1,7 @@
 import type { LiveEvent } from '../lib/events';
 import type { SourceState } from '../types';
 import { fmtAgo, fmtClock, plural } from '../lib/format';
+import { useTranslations } from '../hooks/useTranslations';
 import { SourceBanner } from './SourceBanner';
 
 interface Props {
@@ -41,13 +42,14 @@ function EventGlyph({ kind }: { kind: LiveEvent['kind'] }) {
 }
 
 export function ExplosionsPanel({ events, source, now }: Props) {
+  const tr = useTranslations(events.map((e) => e.text));
   return (
     <div className="panel">
       <SourceBanner source={source} now={now} subject="events" />
 
       <div className="ev-note">
         <b>Chaînes Telegram reprises par Neptun.</b> Informations indicatives, à confirmer. Les messages proches, au même endroit
-        et dans les 5 minutes, sont regroupés.
+        et dans les 5 minutes, sont regroupés. Traduction automatique en français ; le texte d'origine reste affiché en petit.
       </div>
 
       {events.length === 0 ? (
@@ -84,7 +86,16 @@ export function ExplosionsPanel({ events, source, now }: Props) {
                     </span>
                   )}
                 </div>
-                <p className="ev-text">{e.text}</p>
+                {tr[e.text] ? (
+                  <>
+                    <p className="ev-text ev-text-fr">{tr[e.text]}</p>
+                    <p className="ev-text-orig" lang="uk">
+                      {e.text}
+                    </p>
+                  </>
+                ) : (
+                  <p className="ev-text">{e.text}</p>
+                )}
                 {e.sources > 1 && (
                   <div className="ev-meta">
                     {e.sources} messages regroupés · {e.channels.length} {plural(e.channels.length, 'chaîne')}

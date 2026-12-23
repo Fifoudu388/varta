@@ -1,0 +1,70 @@
+/* ==========================================================================
+   Partie 10 — Traductions françaises des textes Neptun
+   Traduction en texte principal, original en plus petit et atténué.
+   ========================================================================== */
+
+/* Menaces : title / explanationShort */
+.threat-signal {
+  margin-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.threat-sig-fr {
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.threat-sig-orig {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--faint);
+  overflow-wrap: anywhere;
+}
+
+/* Liste « Explosions » : texte français + original */
+.ev-text-fr {
+  color: var(--text-2);
+}
+
+.ev-text-orig {
+  margin: 2px 0 0;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--faint);
+  overflow-wrap: anywhere;
+}
+
+/* Infobulle des marqueurs d'événements */
+.ev-tip-orig {
+  color: var(--faint);
+  font-size: 10.5px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+/* Infobulle des menaces : lignes Signal / Précision */
+.vp-row-v {
+  flex-direction: column;
+  gap: 1px;
+}
+
+.vp-row-v b {
+  display: block;
+  text-align: left;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.vp-orig {
+  display: block;
+  font-style: normal;
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: var(--faint);
+  overflow-wrap: anywhere;
+}

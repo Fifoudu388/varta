@@ -38,7 +38,8 @@ export function normalizeThreat(raw: any): Threat | null {
   return {
     id: String(raw.id ?? `anon-${lat.toFixed(3)}-${lon.toFixed(3)}`),
     type,
-    title: typeof raw.title === 'string' ? raw.title : undefined,
+    title: typeof raw.title === 'string' && raw.title ? raw.title : undefined,
+    explanationShort: typeof raw.explanationShort === 'string' && raw.explanationShort ? raw.explanationShort : undefined,
     region: typeof raw.region === 'string' ? raw.region : undefined,
     district: typeof raw.district === 'string' && raw.district ? raw.district : undefined,
     locality: typeof raw.locality === 'string' && raw.locality ? raw.locality : undefined,

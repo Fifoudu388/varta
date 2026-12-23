@@ -6,7 +6,8 @@ import { shapesToGeoJson } from '../lib/polyline';
 import type { OblastAlert, Threat } from '../types';
 import { THREAT_META } from '../lib/threat-meta';
 import { fmtAgo, fmtClock, headingLabel, translitUk } from '../lib/format';
-import { regionNameFr } from '../data/oblasts';
+import { oblastByUkName, regionNameFr } from '../data/oblasts';
+import { threatTextsForTranslation, useTranslations, type TranslationMap } from '../hooks/useTranslations';
 import { addCityLabels } from '../lib/cities';
 import { EVENT_MARKER_MS, type LiveEvent } from '../lib/events';
 
@@ -50,12 +51,25 @@ function iconFor(t: Threat): L.DivIcon {
   return L.divIcon({ className: 'varta-marker', html: markerHtml(t), iconSize: [46, 46], iconAnchor: [23, 23] });
 }
 
-function popupHtml(t: Threat): string {
+function regionFrOf(region: string | undefined, tr: TranslationMap): string | undefined {
+  if (!region) return undefined;
+  if (oblastByUkName(region)) return regionNameFr(region, translitUk);
+  return tr[region] ?? translitUk(region);
+}
+
+function placeFrOf(t: Threat, tr: TranslationMap): string {
+  const region = regionFrOf(t.region, tr);
+  const district = t.district ? translitUk(t.district) : undefined;
+  const locality = t.locality ? translitUk(t.locality) : undefined;
+  return [region, district, locality].filter(Boolean).join(' · ') || 'Zone non précisée';
+}
+
+function popupHtml(t: Threat, tr: TranslationMap): string {
   const meta = THREAT_META[t.type];
   const now = Date.now();
-  const region = regionNameFr(t.region, translitUk);
-  const locality = t.locality ? translitUk(t.locality) : '';
-  const place = [region, locality].filter(Boolean).join(' · ') || 'Zone non précisée';
+  const place = placeFrOf(t, tr);
+  const titleFr = t.title ? tr[t.title] : undefined;
+  const explFr = t.explanationShort ? tr[t.explanationShort] : undefined;
   const updated = Date.parse(t.updatedAt);
   const cap = t.heading !== null ? headingLabel(t.heading) : null;
   const conf = t.confidenceLevel ? CONF_FR[t.confidenceLevel] ?? t.confidenceLevel : null;
@@ -63,6 +77,20 @@ function popupHtml(t: Threat): string {
   rows.push(`<div class="vp-row"><span>Type</span><b><i class="vp-dot" style="background:${meta.color}"></i>${esc(meta.label)}</b></div>`);
   rows.push(`<div class="vp-row"><span>Quantité</span><b>${t.count}</b></div>`);
   rows.push(`<div class="vp-row"><span>Zone</span><b>${esc(place)}</b></div>`);
+  if (t.title) {
+    rows.push(
+      `<div class="vp-row vp-row-v"><span>Signal</span><b>${esc(titleFr ?? t.title)}</b>` +
+        (titleFr ? `<i class="vp-orig" lang="uk">${esc(t.title)}</i>` : '') +
+        `</div>`,
+    );
+  }
+  if (t.explanationShort) {
+    rows.push(
+      `<div class="vp-row vp-row-v"><span>Précision</span><b>${esc(explFr ?? t.explanationShort)}</b>` +
+        (explFr ? `<i class="vp-orig" lang="uk">${esc(t.explanationShort)}</i>` : '') +
+        `</div>`,
+    );
+  }
   if (cap) rows.push(`<div class="vp-row"><span>Cap</span><b>${esc(cap.cardinal)} · ${cap.degrees}°</b></div>`);
   if (conf) rows.push(`<div class="vp-row"><span>Confiance</span><b>${esc(conf)}${t.sourceCount ? ` · ${t.sourceCount} source${t.sourceCount > 1 ? 's' : ''}` : ''}</b></div>`);
   rows.push(
@@ -93,15 +121,20 @@ function fxHtml(kind: LiveEvent['kind']): string {
   return '<div class="ev-fx ev-fx-interception"><span class="fx-ring"></span><span class="fx-bolt"></span><span class="fx-glint"></span></div>';
 }
 
-function evTooltipHtml(e: LiveEvent): string {
+function evTooltipHtml(e: LiveEvent, tr: TranslationMap): string {
   const kind = e.kind === 'explosion' ? 'Explosion' : 'Interception';
   const approx = e.approx
     ? '<span class="ev-tip-approx">≈ Centre de l\'oblast — position approximative</span>'
     : '';
+  const fr = tr[e.text];
+  const textHtml = fr
+    ? `<span class="ev-tip-text">${esc(fr)}</span><span class="ev-tip-orig" lang="uk">${esc(e.text)}</span>`
+    : `<span class="ev-tip-text">${esc(e.text)}</span>`;
   return (
     `<div class="ev-tip-in"><b>${kind} · ${esc(e.place)}</b>${approx}` +
     `<span class="ev-tip-time">${fmtClock(e.at, true)} · ${e.sources} message${e.sources > 1 ? 's' : ''} regroupé${e.sources > 1 ? 's' : ''}</span>` +
-    `<span class="ev-tip-text">${esc(e.text)}</span></div>`
+    textHtml +
+    `</div>`
   );
 }
 
@@ -134,9 +167,14 @@ export function MapView({
   const mapRef = useRef<L.Map | null>(null);
   const polysRef = useRef<Map<string, L.Path>>(new Map());
   const markersRef = useRef<Map<string, MarkerEntry>>(new Map());
-  const eventsRef = useRef<Map<string, { marker: L.Marker; sig: string }>>(new Map());
+  const eventsRef = useRef<Map<string, { marker: L.Marker; sig: string; event: LiveEvent }>>(new Map());
   const fxDoneRef = useRef<Set<string>>(new Set());
   const fxTimersRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
+
+  // Traduction à la demande des textes Neptun (messages et champs des menaces).
+  const tr = useTranslations([...events.map((e) => e.text), ...threatTextsForTranslation(threats)]);
+  const trRef = useRef(tr);
+  trRef.current = tr;
 
   // Initialisation unique de la carte.
   useEffect(() => {
@@ -258,16 +296,19 @@ export function MapView({
           riseOnHover: true,
           title: `${e.kind === 'explosion' ? 'Explosion' : 'Interception'} — ${e.place}`,
         });
-        marker.bindTooltip(evTooltipHtml(e), { direction: 'top', offset: [0, -13], opacity: 1, className: 'ev-tip' });
+        marker.bindTooltip(evTooltipHtml(e, trRef.current), { direction: 'top', offset: [0, -13], opacity: 1, className: 'ev-tip' });
         marker.addTo(map);
-        entry = { marker, sig };
+        entry = { marker, sig, event: e };
         eventsRef.current.set(e.id, entry);
-      } else if (entry.sig !== sig) {
-        const el = entry.marker.getElement();
-        if (el) el.innerHTML = evPinHtml(e, life);
-        entry.marker.setLatLng([e.lat, e.lon]);
-        entry.marker.setTooltipContent(evTooltipHtml(e));
-        entry.sig = sig;
+      } else {
+        entry.event = e;
+        if (entry.sig !== sig) {
+          const el = entry.marker.getElement();
+          if (el) el.innerHTML = evPinHtml(e, life);
+          entry.marker.setLatLng([e.lat, e.lon]);
+          entry.marker.setTooltipContent(evTooltipHtml(e, trRef.current));
+          entry.sig = sig;
+        }
       }
     }
     for (const [id, entry] of eventsRef.current) {
@@ -276,6 +317,13 @@ export function MapView({
       eventsRef.current.delete(id);
     }
   }, [events]);
+
+  // Traductions arrivées : mettre à jour le texte des infobulles des événements.
+  useEffect(() => {
+    for (const entry of eventsRef.current.values()) {
+      entry.marker.setTooltipContent(evTooltipHtml(entry.event, tr));
+    }
+  }, [tr]);
 
   // Animation d'explosion / d'interception pour chaque nouvel événement récent.
   useEffect(() => {
@@ -332,9 +380,9 @@ export function MapView({
           riseOnHover: true,
           title: THREAT_META[t.type].labelOne,
         });
-        marker.bindPopup(popupHtml(t), { className: 'varta-popup', closeButton: true, maxWidth: 280, minWidth: 220, autoPanPadding: [24, 24] });
+        marker.bindPopup(popupHtml(t, trRef.current), { className: 'varta-popup', closeButton: true, maxWidth: 280, minWidth: 220, autoPanPadding: [24, 24] });
         marker.on('click', () => {
-          marker.setPopupContent(popupHtml(t));
+          marker.setPopupContent(popupHtml(t, trRef.current));
         });
         marker.addTo(map);
         const el = marker.getElement();
@@ -353,7 +401,7 @@ export function MapView({
           entry.marker.setIcon(iconFor(t));
           entry.sig = sig;
         }
-        if (entry.marker.isPopupOpen()) entry.marker.setPopupContent(popupHtml(t));
+        if (entry.marker.isPopupOpen()) entry.marker.setPopupContent(popupHtml(t, trRef.current));
       }
 
       // Trace du parcours.
@@ -402,7 +450,7 @@ export function MapView({
       entry.ring?.remove();
       markersRef.current.delete(id);
     }
-  }, [threats]);
+  }, [threats, tr]);
 
   return <div ref={containerRef} className="map-canvas" role="application" aria-label="Carte des menaces aériennes au-dessus de l'Ukraine" />;
 }
