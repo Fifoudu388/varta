@@ -1,14 +1,19 @@
 // Encode les contours des oblasts (source : src/data/ukraine-oblasts.json, non versionné)
 // en polylignes compactes (précision 3 décimales, ~110 m) — voir src/lib/polyline.ts.
 // Usage : node scripts/encode-oblasts.mjs   (ou npm run shapes)
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const SRC = 'src/data/ukraine-oblasts.json';
+const OUT_DIR = 'src/data/oblasts';
 const OUT = 'src/data/oblasts-shapes.ts';
+const PER_FILE = 7; // unités par module (fichiers courts, lisibles)
 const PRECISION = 3;
 const TOLERANCE = 0.008; // degrés (~800 m) : simplification Douglas-Peucker
 
 const geo = JSON.parse(readFileSync(SRC, 'utf8'));
+
+// Alphabet URL-safe : aucune apostrophe, barre oblique inverse ni guillemet dans le code généré.
+const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
 function encodeRing(ring, precision) {
   const f = 10 ** precision;
@@ -19,12 +24,13 @@ function encodeRing(ring, precision) {
     const ix = Math.round(lon * f);
     const iy = Math.round(lat * f);
     for (const d of [ix - px, iy - py]) {
-      let v = d < 0 ? (~d << 1) | 0 : d << 1;
+      // Zigzag (entier signé → non signé) : 0→0, -1→1, 1→2, -2→3…
+      let v = ((d << 1) ^ (d >> 31)) >>> 0;
       while (v >= 32) {
-        out += String.fromCharCode((32 | (v & 31)) + 63);
+        out += ALPHABET[32 | (v & 31)];
         v >>>= 5;
       }
-      out += String.fromCharCode(v + 63);
+      out += ALPHABET[v];
     }
     px = ix;
     py = iy;
@@ -83,18 +89,37 @@ for (const f of geo.features) {
 
 const sorted = Object.fromEntries(Object.entries(shapes).sort(([a], [b]) => a.localeCompare(b)));
 // Un anneau encodé par ligne : diffs lisibles et fichiers faciles à relire.
-const lines = Object.entries(sorted).map(([iso, polys]) => {
+const entryLines = ([iso, polys]) => {
   const polyLines = polys.map((rings) => `      [${rings.map((r) => `'${r}'`).join(', ')}],`);
   return `  '${iso}': [\n${polyLines.join('\n')}\n  ],`;
-});
+};
+
+mkdirSync(OUT_DIR, { recursive: true });
+const entries = Object.entries(sorted);
+const parts = [];
+for (let i = 0, n = 1; i < entries.length; i += PER_FILE, n++) {
+  const slice = entries.slice(i, i + PER_FILE);
+  const name = `part${n}`;
+  const file = `${OUT_DIR}/${name}.ts`;
+  writeFileSync(
+    file,
+    `// Fichier généré par scripts/encode-oblasts.mjs — ne pas modifier à la main.\n` +
+      `// Contours (geoBoundaries ADM1, simplifiés) : code ISO 3166-2 → polygones → anneaux.\n` +
+      `import type { EncodedShapes } from '../../lib/polyline';\n\nexport const ${name.toUpperCase()}: EncodedShapes = {\n${slice.map(entryLines).join('\n')}\n};\n`,
+  );
+  parts.push({ name, count: slice.length });
+  console.log(`ok ${file} : ${slice.length} unités`);
+}
+
 const ts = `// Fichier généré par scripts/encode-oblasts.mjs — ne pas modifier à la main.
 // Contours des 27 unités administratives (geoBoundaries ADM1, simplifiés) :
 // code ISO 3166-2 → polygones → anneaux encodés en polylignes (précision ${PRECISION}).
 import type { EncodedShapes } from '../lib/polyline';
+${parts.map((p) => `import { ${p.name.toUpperCase()} } from './oblasts/${p.name}';`).join('\n')}
 
 export const OBLAST_SHAPES: EncodedShapes = {
-${lines.join('\n')}
+${parts.map((p) => `  ...${p.name.toUpperCase()},`).join('\n')}
 };
 `;
 writeFileSync(OUT, ts);
-console.log(`ok ${OUT} : ${Object.keys(sorted).length} unités, ${points} points, ${ts.length} octets`);
+console.log(`ok ${OUT} : ${entries.length} unités, ${points} points`);
